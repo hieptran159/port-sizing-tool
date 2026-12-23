@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Quet file BOM (CSV xuat tu quote/BOM hang) va tu dong xac dinh so port NIC/HBA qua card_catalog.yaml.
+"""Quet file BOM (CSV/XLSX xuat tu quote hang) va tu dong xac dinh so port NIC/HBA qua card_catalog.yaml.
 
-card_catalog.yaml dang RONG (chua co du lieu thuc). Dong BOM khong khop entry nao trong catalog
-se duoc bao "chua xac dinh duoc" - tool KHONG tu doan so port, ban dien tay data_ports cho dong
-do hoac bo sung entry (voi nguon xac minh) vao card_catalog.yaml roi chay lai.
+Dong khong khop entry nao trong catalog thi KHONG tu doan so port: dien tay data_ports hoac bo sung
+entry (co nguon xac minh) vao card_catalog.yaml roi chay lai.
 
-CSV dau vao can it nhat 1 trong 2 cot "description" hoac "part_number", va nen co "qty".
+Hieu 2 dang file (logic giong parseTabularRows2D trong web/app.js - sua 1 ben thi sua ca ben kia):
+  - BOM phan cap nhom/linh kien (Cisco/HPE CTO): header nam sau vai dong metadata; dong khong co
+    "Start Date" la nhom (qty = so he thong), qty linh kien duoc nhan voi qty nhom.
+  - CSV phang: dong dau la header, co cot description hoac part_number, nen co qty.
 
 Day la module logic - dung qua CLI thong nhat: `python app.py scan-bom --bom ...`
 """
 from __future__ import annotations
 
 import csv
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -40,38 +43,167 @@ def resolve_ports(catalog: list[CardCatalogEntry], text: str) -> CardCatalogEntr
     return matches[0] if len(matches) == 1 else None
 
 
+# Thu tu quan trong: mau CU THE truoc mau CHUNG (giong TYPE_KEYWORD_RULES trong web/app.js).
+TYPE_KEYWORD_RULES: list[tuple[str, list[str]]] = [
+    ("license", [r"\bltu\b", r"\blicense\b"]),
+    ("support", [r"tech care", r"\bsupport\b", r"\bsupp\b"]),
+    ("service", [r"\bsvc\b", r"\bstartup\b", r"learning credits"]),
+    ("battery", [r"\bbattery\b"]),
+    ("fan", [r"fan kit"]),
+    ("heatsink", [r"heat sink"]),
+    ("rail", [r"rail (\d+ )?kit"]),
+    ("chassis_component", [r"backplane", r"drive cage", r"riser kit", r"dimm blank"]),
+    ("cable", [r"\bcable\b"]),
+    ("power_cord", [r"power cord"]),
+    ("memory", [r"memory kit"]),
+    ("hba", [r"\bhba\b"]),
+    ("nic", [r"ethernet.*adapter", r"sfp.*adapter"]),
+    ("transceiver", [r"transceiver"]),
+    ("cpu", [r"\bprocessor\b", r"\bxeon\b"]),
+    ("storage_drive", [r"\bssd\b", r"\bhdd\b"]),
+    ("gpu", [r"\bgpu\b", r"\baccelerator\b"]),
+    ("psu", [r"power supply"]),
+    ("storage_controller", [r"storage controller", r"raid controller"]),
+    ("switch", [r"fibre channel switch", r"\bswitch\b"]),
+    ("backup_device", [r"storeonce"]),
+    ("storage_array", [r"\bstorage\b"]),
+    ("server_chassis", [r"configure-to-order server", r"\bserver\b"]),
+    ("config", [r"fio.*kit", r"configuration tracking", r"enablement kit", r"localization"]),
+]
+
+
+def classify_component_type(text: str) -> str:
+    for kind, patterns in TYPE_KEYWORD_RULES:
+        if any(re.search(p, text, re.IGNORECASE) for p in patterns):
+            return kind
+    return "unknown"
+
+
 @dataclass
 class BomLine:
-    row: dict[str, str]
+    row: dict  # part_number, description, qty (da nhan nhom), unit_qty, group_qty, group, row_no
     resolved: CardCatalogEntry | None
+    type: str = "unknown"
+
+    @property
+    def total_ports(self) -> int | None:
+        return self.resolved.ports * self.row["qty"] if self.resolved else None
 
 
-def scan_bom(catalog: list[CardCatalogEntry], bom_path: Path) -> list[BomLine]:
-    with bom_path.open(newline="", encoding="utf-8-sig") as f:
-        rows = list(csv.DictReader(f))
+def _cell(v: object) -> str:
+    return "" if v is None else str(v).strip()
+
+
+def _qty(v: object) -> int:
+    try:
+        return int(float(_cell(v)))
+    except ValueError:
+        return 0
+
+
+def _find_header(rows: list[list]) -> int | None:
+    for i, row in enumerate(rows[:20]):
+        cells = [_cell(c).lower() for c in row]
+        product = any(c in ("product #", "product#") or "part number" in c or "part no" in c for c in cells)
+        if product and any(c in ("qty", "quantity") for c in cells):
+            return i
+    return None
+
+
+def _col(header: list[str], candidates: list[str]) -> int | None:
+    for cand in candidates:
+        for i, c in enumerate(header):
+            if cand in c:
+                return i
+    return None
+
+
+def parse_rows(rows: list[list]) -> list[dict]:
+    """Bang 2 chieu -> danh sach linh kien, qty da nhan so he thong cua nhom."""
+    if not rows:
+        return []
+    out: list[dict] = []
+    head = _find_header(rows)
+    if head is None:  # CSV phang
+        names = [_cell(c).lower() for c in rows[0]]
+        for n, row in enumerate(rows[1:], start=2):
+            if not any(_cell(c) for c in row):
+                continue
+            item = {name: _cell(row[i]) if i < len(row) else "" for i, name in enumerate(names)}
+            qty = _qty(item.get("qty")) or 1
+            out.append({**item, "qty": qty, "unit_qty": qty, "group_qty": 1, "group": None, "row_no": n})
+        return out
+
+    header = [_cell(c).lower() for c in rows[head]]
+    product, desc = _col(header, ["product #", "product#", "part number", "part no"]), _col(header, ["product description", "description"])
+    qty_col, start = _col(header, ["qty", "quantity"]), _col(header, ["start date"])
+    group, group_qty = None, 1
+    for n, row in enumerate(rows[head + 1:], start=head + 2):
+        if not any(_cell(c) for c in row):
+            continue
+        at = lambda c: _cell(row[c]) if c is not None and c < len(row) else ""  # noqa: E731
+        qty = _qty(at(qty_col))
+        if start is not None and not at(start):  # dong nhom
+            group, group_qty = at(product) or None, qty or 1
+            continue
+        out.append({"part_number": at(product), "description": at(desc), "qty": (qty or 1) * group_qty,
+                    "unit_qty": qty or 1, "group_qty": group_qty, "group": group, "row_no": n})
+    return out
+
+
+def read_rows(path: Path) -> list[list]:
+    if path.suffix.lower() in (".xlsx", ".xlsm"):
+        import openpyxl  # chi can khi doc Excel
+        book = openpyxl.load_workbook(path, read_only=False, data_only=True)
+        sheets = [[list(r) for r in ws.iter_rows(min_row=1, values_only=True)] for ws in book.worksheets]
+        # nhieu sheet: lay sheet dau tien co header BOM, khong co thi sheet dau
+        return next((r for r in sheets if _find_header(r) is not None), sheets[0] if sheets else [])
+    with path.open(newline="", encoding="utf-8-sig") as f:
+        return list(csv.reader(f))
+
+
+def scan_rows(catalog: list[CardCatalogEntry], rows: list[list]) -> list[BomLine]:
     lines: list[BomLine] = []
-    for row in rows:
-        text = row.get("description") or row.get("part_number") or ""
-        lines.append(BomLine(row=row, resolved=resolve_ports(catalog, text)))
+    for row in parse_rows(rows):
+        text = f"{row.get('description') or ''} {row.get('part_number') or ''}".strip()
+        hit = resolve_ports(catalog, text)
+        lines.append(BomLine(row=row, resolved=hit, type=hit.type if hit else classify_component_type(text)))
     return lines
 
 
+def scan_bom(catalog: list[CardCatalogEntry], bom_path: Path) -> list[BomLine]:
+    return scan_rows(catalog, read_rows(bom_path))
+
+
+def needs_review(line: BomLine) -> bool:
+    """Card mang (hoac dong khong nhan ra loai) ma catalog chua co so port."""
+    return line.resolved is None and line.type in ("nic", "hba", "unknown")
+
+
 def render_report(lines: list[BomLine]) -> str:
+    """Chi in card NIC/HBA va dong can kiem tra; linh kien khac (CPU, RAM...) chi dem."""
     out: list[str] = []
     for line in lines:
-        desc = line.row.get("description") or line.row.get("part_number") or "(khong ro)"
-        qty = line.row.get("qty", "?")
+        r = line.row
+        desc = r.get("description") or r.get("part_number") or "(khong ro)"
+        where = f"dong {r['row_no']}" + (f", {r['group']}" if r.get("group") else "")
         if line.resolved:
-            out.append(
-                f"OK   qty={qty:>3}  {desc!r} -> {line.resolved.ports} port ({line.resolved.type}, "
-                f"nguon: {line.resolved.source})"
-            )
-        else:
-            out.append(f"???  qty={qty:>3}  {desc!r} -> CHUA XAC DINH duoc port")
-    unresolved = sum(1 for line in lines if line.resolved is None)
+            out.append(f"OK   qty={r['qty']:>3}  {desc!r} -> {line.resolved.ports} port x {r['qty']} = {line.total_ports} port "
+                       f"({line.resolved.type}, {where}, nguon: {line.resolved.source})")
+        elif needs_review(line):
+            out.append(f"???  qty={r['qty']:>3}  {desc!r} -> CHUA XAC DINH duoc port ({where})")
+    others: dict[str, int] = {}
+    for line in lines:
+        if line.resolved is None and not needs_review(line):
+            others[line.type] = others.get(line.type, 0) + 1
+    if others:
+        out.append("\nLinh kien khac (khong co port mang): " + ", ".join(f"{k} {n} dong" for k, n in sorted(others.items())))
+    for kind in ("hba", "nic"):
+        total = sum(line.total_ports for line in lines if line.resolved and line.resolved.type == kind)
+        if total:
+            out.append(f"Tong port {kind.upper()}: {total}")
+    unresolved = sum(map(needs_review, lines))
     if unresolved:
-        out.append(
-            f"\n{unresolved}/{len(lines)} dong chua xac dinh duoc port. Dien tay data_ports cho "
-            f"cac dong nay, hoac bo sung entry (co nguon xac minh) vao card_catalog.yaml roi chay lai."
-        )
+        out.append(f"\n{unresolved}/{len(lines)} dong chua xac dinh duoc port. Dien tay data_ports cho "
+                   f"cac dong nay, hoac bo sung entry (co nguon xac minh) vao card_catalog.yaml roi chay lai.")
     return "\n".join(out)

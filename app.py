@@ -3,7 +3,7 @@
 
 Subcommands:
     size       Tinh so port can thiet (server/LAN switch/SAN switch/SAN storage) tu 1 file inventory.
-    scan-bom   Quet file BOM/quote CSV de xac dinh so port NIC/HBA qua card_catalog.yaml.
+    scan-bom   Quet file BOM/quote CSV/XLSX de xac dinh so port NIC/HBA qua card_catalog.yaml.
 
 Vi du:
     python app.py size --inventory example_inventory.yaml
@@ -60,8 +60,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_size.add_argument("--spare-percent", type=float, default=None, help="Ghi de spare_percent cua TAT CA role pair")
     p_size.set_defaults(func=cmd_size)
 
-    p_scan = sub.add_parser("scan-bom", help="Quet file BOM/quote CSV de xac dinh so port NIC/HBA")
-    p_scan.add_argument("--bom", required=True, type=Path, help="File CSV xuat tu BOM/quote")
+    p_scan = sub.add_parser("scan-bom", help="Quet file BOM/quote CSV/XLSX de xac dinh so port NIC/HBA")
+    p_scan.add_argument("--bom", required=True, type=Path, help="File CSV/XLSX xuat tu BOM/quote")
     p_scan.add_argument("--catalog", type=Path, default=HERE / "card_catalog.yaml", help="File YAML tra cuu card (mac dinh card_catalog.yaml canh app.py)")
     p_scan.set_defaults(func=cmd_scan_bom)
 
@@ -69,6 +69,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):  # cua so lenh Windows mac dinh cp1252, khong in duoc tieng Viet
+        sys.stdout.reconfigure(encoding="utf-8")
     args = build_parser().parse_args(argv)
     return args.func(args)
 

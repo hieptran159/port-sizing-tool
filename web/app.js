@@ -336,7 +336,7 @@ const TYPE_KEYWORD_RULES = [
   { type: "battery", patterns: [/\bbattery\b/i] },
   { type: "fan", patterns: [/fan kit/i] },
   { type: "heatsink", patterns: [/heat sink/i] },
-  { type: "rail", patterns: [/rail kit/i] },
+  { type: "rail", patterns: [/rail (\d+ )?kit/i] },
   { type: "chassis_component", patterns: [/backplane/i, /drive cage/i, /riser kit/i, /dimm blank/i] },
   { type: "cable", patterns: [/\bcable\b/i] },
   { type: "power_cord", patterns: [/power cord/i] },

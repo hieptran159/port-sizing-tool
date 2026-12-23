@@ -568,7 +568,7 @@ def run_size():
 
 @app.route("/scan-bom", methods=["GET", "POST"])
 def run_scan_bom():
-    bom_files = list_files(".csv")
+    bom_files = list_files(".csv") + list_files(".xlsx")
     result_html = ""
     pasted = ""
 
@@ -580,12 +580,7 @@ def run_scan_bom():
             return redirect(url_for("run_scan_bom", bom=dest.name))
         pasted = request.form.get("pasted", "")
         if pasted.strip():
-            rows = list(csv.DictReader(io.StringIO(pasted)))
-            catalog = bom_import.load_catalog(CATALOG_PATH)
-            lines = [
-                bom_import.BomLine(row=row, resolved=bom_import.resolve_ports(catalog, row.get("description") or row.get("part_number") or ""))
-                for row in rows
-            ]
+            lines = bom_import.scan_rows(bom_import.load_catalog(CATALOG_PATH), list(csv.reader(io.StringIO(pasted))))
             result_html = _render_bom_lines(lines)
 
     bom_name = request.args.get("bom", "")
@@ -602,16 +597,16 @@ def run_scan_bom():
     body = render(
         """
         <form method="get">
-          File .csv co san: <select name="bom">
+          File .csv/.xlsx co san: <select name="bom">
             <option value="">--</option>
             {% for f in bom_files %}<option value="{{ f }}" {{ 'selected' if f==bom_name else '' }}>{{ f }}</option>{% endfor %}
           </select>
           <button type="submit">Chay</button>
         </form>
 
-        <h2>Hoac upload file .csv</h2>
+        <h2>Hoac upload file .csv/.xlsx</h2>
         <form method="post" enctype="multipart/form-data">
-          <input type="file" name="upload_file" accept=".csv">
+          <input type="file" name="upload_file" accept=".csv,.xlsx">
           <button type="submit">Upload va chay</button>
         </form>
 
@@ -629,30 +624,37 @@ def run_scan_bom():
 
 
 def _render_bom_lines(lines: list[bom_import.BomLine]) -> str:
+    # chi hien card mang + dong can kiem tra (CPU, RAM... khong co port)
+    total = len(lines)
+    lines = [line for line in lines if line.resolved or bom_import.needs_review(line)]
     return render(
         """
+        <p class="muted">Hien {{ lines|length }}/{{ total }} dong (card mang va dong can kiem tra).</p>
         <table>
-          <tr><th>Trang thai</th><th>Description/part_number</th><th>Qty</th><th>Port</th><th>Type</th><th>Nguon</th></tr>
+          <tr><th>Trang thai</th><th>Description/part_number</th><th>He thong</th><th>Qty</th><th>Port/card</th><th>Tong port</th><th>Type</th><th>Nguon</th></tr>
           {% for l in lines %}
           <tr>
             {% if l.resolved %}
               <td class="badge-ok">OK</td>
               <td>{{ l.row.get('description') or l.row.get('part_number') }}</td>
-              <td>{{ l.row.get('qty', '?') }}</td>
+              <td>{{ l.row.get('group') or '' }}</td>
+              <td>{{ l.row.qty }}</td>
               <td>{{ l.resolved.ports }}</td>
+              <td>{{ l.total_ports }}</td>
               <td>{{ l.resolved.type }}</td>
               <td><a href="{{ l.resolved.source }}" target="_blank">nguon</a></td>
             {% else %}
               <td class="badge-unresolved">???</td>
               <td>{{ l.row.get('description') or l.row.get('part_number') }}</td>
-              <td>{{ l.row.get('qty', '?') }}</td>
-              <td colspan="3" class="muted">Chua xac dinh - bo sung vao /cards</td>
+              <td>{{ l.row.get('group') or '' }}</td>
+              <td>{{ l.row.qty }}</td>
+              <td colspan="4" class="muted">Chua xac dinh - bo sung vao /cards</td>
             {% endif %}
           </tr>
           {% endfor %}
         </table>
         """,
-        lines=lines,
+        lines=lines, total=total,
     )
 
 
