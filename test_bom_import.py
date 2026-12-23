@@ -85,7 +85,7 @@ class TestHierarchicalBom(unittest.TestCase):
 
     def test_classify_specific_before_general(self) -> None:
         for text, kind in [("HPE Storage Controller Enablement Cable Kit", "cable"), ("HPE GPU Power Cable Kit", "cable"), ("HPE DL3XX Gen11 Easy Install Rail 3 Kit", "rail"),
-                           ("StoreOnce SFP Adapter LTU", "license"), ("HPE DL380 Gen12 Configure-to-order Server", "server_chassis"), ("abc", "unknown")]:
+                           ("StoreOnce SFP Adapter LTU", "license"), ("HPE DL380 Gen12 Configure-to-order Server", "server_chassis"), ("MDS 32G FC Port Expansion module, w/ 16 active ports for Base", "chassis_component"), ("abc", "unknown")]:
             self.assertEqual(classify_component_type(text), kind, text)
 
     def test_cisco_ccw(self) -> None:

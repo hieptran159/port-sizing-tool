@@ -53,7 +53,7 @@ TYPE_KEYWORD_RULES: list[tuple[str, list[str]]] = [
     ("fan", [r"fan kit"]),
     ("heatsink", [r"heat sink"]),
     ("rail", [r"rail (\d+ )?kit"]),
-    ("chassis_component", [r"backplane", r"drive cage", r"riser kit", r"\briser ?\d", r"\binterposer\b", r"\btpm\b", r"dimm blank"]),
+    ("chassis_component", [r"backplane", r"drive cage", r"riser kit", r"\briser ?\d", r"\binterposer\b", r"\btpm\b", r"dimm blank", r"expansion module"]),
     ("cable", [r"\bcable\b"]),
     ("power_cord", [r"power cord"]),
     ("memory", [r"memory kit", r"\brdimm\b"]),

@@ -362,7 +362,7 @@ const TYPE_KEYWORD_RULES = [
   { type: "fan", patterns: [/fan kit/i] },
   { type: "heatsink", patterns: [/heat sink/i] },
   { type: "rail", patterns: [/rail (\d+ )?kit/i] },
-  { type: "chassis_component", patterns: [/backplane/i, /drive cage/i, /riser kit/i, /\briser ?\d/i, /\binterposer\b/i, /\btpm\b/i, /dimm blank/i] },
+  { type: "chassis_component", patterns: [/backplane/i, /drive cage/i, /riser kit/i, /\briser ?\d/i, /\binterposer\b/i, /\btpm\b/i, /dimm blank/i, /expansion module/i] },
   { type: "cable", patterns: [/\bcable\b/i] },
   { type: "power_cord", patterns: [/power cord/i] },
   { type: "memory", patterns: [/memory kit/i, /\brdimm\b/i] },
@@ -1556,6 +1556,7 @@ function runSelfTest() {
   // number thuc trong BOM1.xlsx
   try {
     assertEq("classify: Processor -> cpu", classifyComponentType("Intel Xeon 6530P 2.3GHz 32-core 225W Processor for HPE"), "cpu");
+    assertEq("classify: FC Port Expansion module -> chassis_component", classifyComponentType("MDS 32G FC Port Expansion module, w/ 16 active ports for Base"), "chassis_component");
     assertEq("classify: Memory Kit -> memory", classifyComponentType("HPE 64GB Dual Rank DDR5 Registered Smart FIO Memory Kit"), "memory");
     assertEq("classify: Battery+Cable Kit -> battery (khong phai cable)", classifyComponentType("HPE 96W Smart Storage Lithium-ion Battery with 145mm Cable Kit"), "battery");
     assertEq("classify: Storage Controller Enablement Cable Kit -> cable (khong phai storage_controller)", classifyComponentType("HPE ProLiant DL360 Gen11 Storage Controller Enablement Cable Kit"), "cable");
