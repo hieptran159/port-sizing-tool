@@ -88,6 +88,23 @@ class TestHierarchicalBom(unittest.TestCase):
                            ("StoreOnce SFP Adapter LTU", "license"), ("HPE DL380 Gen12 Configure-to-order Server", "server_chassis"), ("abc", "unknown")]:
             self.assertEqual(classify_component_type(text), kind, text)
 
+    def test_cisco_ccw(self) -> None:
+        rows = [["Line Number", "Item Name", "Smart Account Mandatory", "Description", "Quantity"], ["", "", "He thong hop"],
+                ["1.0", "BE7M-M7-K9", "-", "Cisco Business Edition 7000M (M7) Appliance", 2],
+                ["1.1", "BECE-PCIENIC-M7", "-", "Intel X710 quad-port 10G SFP+ NIC", 2], ["", "", "", "", "SubTotal"],
+                ["2.0", "A-CMS", "-", "Cisco Meeting Server Subscription", 1]]
+        got = [(x.row["group"], x.row["qty"], x.type, x.row["row_no"]) for x in scan_rows([CardCatalogEntry("X710 quad-port", 4, "nic", "s")], rows)]
+        self.assertEqual(got, [("1. He thong hop", 2, "server_chassis", 3), ("1. He thong hop", 2, "nic", 4), ("2. Cisco Meeting Server Subscription", 1, "license", 6)])
+
+    def test_real_ccw(self) -> None:
+        """BOM Cisco that (khong nam trong git): 3 VIC x4 + 8 X710 x4 + 4 X710-T2L x2 = 52 port."""
+        here = Path(__file__).resolve().parent
+        path = next((here.parent / "dc-sim").glob("BOM_collab*.xlsx"), None)
+        if path is None:
+            self.skipTest("khong co file CCW")
+        lines = scan_bom(load_catalog(here / "card_catalog.yaml"), path)
+        self.assertEqual((sum(x.total_ports or 0 for x in lines), [x.row["row_no"] for x in lines if x.type == "unknown"]), (52, []))
+
     def test_empty(self) -> None:
         self.assertEqual(parse_rows([]), [])
 

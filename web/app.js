@@ -234,7 +234,7 @@ function parseCsvRaw2D(text) {
 function findHeaderRowIndex(rows2D) {
   for (let i = 0; i < Math.min(rows2D.length, 20); i++) {
     const cells = (rows2D[i] || []).map((c) => String(c ?? "").trim().toLowerCase());
-    const hasProduct = cells.some((c) => c === "product #" || c === "product#" || c.includes("part number") || c.includes("part no"));
+    const hasProduct = cells.some((c) => c === "product #" || c === "product#" || c.includes("part number") || c.includes("part no") || c === "item name");
     const hasQty = cells.some((c) => c === "qty" || c === "quantity");
     if (hasProduct && hasQty) return i;
   }
@@ -248,6 +248,28 @@ function colIndexByHeader(headerRow, candidates) {
     if (idx !== -1) return idx;
   }
   return -1;
+}
+
+/** BOM Cisco CCW: nhom theo phan nguyen cua Line Number ("2.0", "2.0.1", "2.10" -> muc 2); qty DA la tong,
+ * khong nhan nua; dong khong co so = tieu de xen giua (o cot bat ky) hoac SubTotal. */
+function parseCcwRows(rows2D, headerIdx, lineCol, productCol, descCol, qtyCol) {
+  const out = [];
+  let title = null, item = "", group = null;
+  for (let i = headerIdx + 1; i < rows2D.length; i++) {
+    const row = rows2D[i] || [];
+    const at = (c) => (c !== -1 ? String(row[c] ?? "").trim() : "");
+    if (!at(lineCol)) {
+      const text = Array.from(row, (c) => String(c ?? "").trim()).find(Boolean);
+      title = text && !/total/i.test(text) ? text : null;
+      continue;
+    }
+    const major = at(lineCol).split(".")[0];
+    if (major !== item) { item = major; group = `${major}. ${title || at(descCol) || at(productCol)}`; title = null; }
+    const qty = Number(at(qtyCol)) || 1;
+    out.push({ part_number: at(productCol), description: at(descCol), qty, unit_qty: qty, group_qty: 1, group,
+      row_no: (row.__rowNum__ != null ? row.__rowNum__ : i) + 1 });
+  }
+  return out;
 }
 
 /** Dien giai 1 bang 2D thanh danh sach dong "component" muc {part_number, description, qty, group}.
@@ -283,10 +305,13 @@ function parseTabularRows2D(rows2D) {
   }
 
   const header = rows2D[headerIdx];
-  const productCol = colIndexByHeader(header, ["product #", "product#", "part number", "part no"]);
+  const productCol = colIndexByHeader(header, ["product #", "product#", "part number", "part no", "item name"]);
   const descCol = colIndexByHeader(header, ["product description", "description"]);
   const qtyCol = colIndexByHeader(header, ["qty", "quantity"]);
   const startDateCol = colIndexByHeader(header, ["start date"]);
+
+  const lineCol = colIndexByHeader(header, ["line number"]);
+  if (lineCol !== -1) return parseCcwRows(rows2D, headerIdx, lineCol, productCol, descCol, qtyCol);
 
   const results = [];
   let groupLabel = null;
@@ -330,21 +355,21 @@ function parseTabularRows2D(rows2D) {
 // ---------------------------------------------------------------------------
 
 const TYPE_KEYWORD_RULES = [
-  { type: "license", patterns: [/\bltu\b/i, /\blicense\b/i] },
-  { type: "support", patterns: [/tech care/i, /\bsupport\b/i, /\bsupp\b/i] },
+  { type: "license", patterns: [/\bltu\b/i, /\blicense\b/i, /\blic\b/i, /\bsubscription\b/i, /\s[al]-[a-z0-9-]+$/i] },
+  { type: "support", patterns: [/tech care/i, /\bsupport\b/i, /\bsupp\b/i, /\bsntc\b/i, /\s(svs|con)-/i] },
   { type: "service", patterns: [/\bsvc\b/i, /\bstartup\b/i, /learning credits/i] },
   { type: "battery", patterns: [/\bbattery\b/i] },
   { type: "fan", patterns: [/fan kit/i] },
   { type: "heatsink", patterns: [/heat sink/i] },
   { type: "rail", patterns: [/rail (\d+ )?kit/i] },
-  { type: "chassis_component", patterns: [/backplane/i, /drive cage/i, /riser kit/i, /dimm blank/i] },
+  { type: "chassis_component", patterns: [/backplane/i, /drive cage/i, /riser kit/i, /\briser ?\d/i, /\binterposer\b/i, /\btpm\b/i, /dimm blank/i] },
   { type: "cable", patterns: [/\bcable\b/i] },
   { type: "power_cord", patterns: [/power cord/i] },
-  { type: "memory", patterns: [/memory kit/i] },
+  { type: "memory", patterns: [/memory kit/i, /\brdimm\b/i] },
   { type: "hba", patterns: [/\bhba\b/i] },
-  { type: "nic", patterns: [/ethernet.*adapter/i, /sfp.*adapter/i] },
-  { type: "transceiver", patterns: [/transceiver/i] },
-  { type: "cpu", patterns: [/\bprocessor\b/i, /\bxeon\b/i] },
+  { type: "nic", patterns: [/ethernet.*adapter/i, /sfp.*adapter/i, /\b(nic|vic)\b/i] },
+  { type: "transceiver", patterns: [/transceiver/i, /sfp module/i] },
+  { type: "cpu", patterns: [/\bprocessor\b/i, /\bxeon\b/i, /ghz\/\d+w/i] },
   { type: "storage_drive", patterns: [/\bssd\b/i, /\bhdd\b/i] },
   { type: "gpu", patterns: [/\bgpu\b/i, /\baccelerator\b/i] },
   { type: "psu", patterns: [/power supply/i] },
@@ -352,7 +377,7 @@ const TYPE_KEYWORD_RULES = [
   { type: "switch", patterns: [/fibre channel switch/i, /\bswitch\b/i] },
   { type: "backup_device", patterns: [/storeonce/i] },
   { type: "storage_array", patterns: [/\bstorage\b/i] },
-  { type: "server_chassis", patterns: [/configure-to-order server/i, /\bserver\b/i] },
+  { type: "server_chassis", patterns: [/configure-to-order server/i, /\bserver\b/i, /\bappliance\b/i] },
   { type: "config", patterns: [/fio.*kit/i, /configuration tracking/i, /enablement kit/i, /localization/i] },
 ];
 
@@ -1593,6 +1618,10 @@ function runSelfTest() {
     assertEq("cable tu BOM: explain co 2 dong, tong 18", [ex.qty, ex.explain.items.length], [18, 2]);
     assertEq("cable tu BOM: explain ghi dong + nhan qty theo he thong", ex.explain.items[0].where.startsWith("Dòng 12") && ex.explain.items[0].calc, "2 port/card × 6 card (2 card/hệ thống × 3 hệ thống) = 12 sợi");
     assertEq("BOM nhom - so dong trong file (row_no)", parseTabularRows2D([["", "Product #", "Product Description", "Start Date", "Qty"], ["", "G", "", "", 2], ["", "A", "d", "x", 1]])[0].row_no, 3);
+    const ccw = scanBomRows([], parseTabularRows2D([["Line Number", "Item Name", "Smart Account Mandatory", "Description", "Quantity"], ["", "", "Hop"], ["1.0", "BE7M-M7-K9", "-", "Cisco Business Edition 7000M (M7) Appliance", 2],
+      ["1.1", "NIC-M7", "-", "Intel X710 quad-port 10G SFP+ NIC", 2], ["", "", "", "", "SubTotal"], ["2.0", "A-CMS", "-", "Cisco Meeting Server Subscription", 1]]));
+    assertEq("BOM Cisco CCW - nhom, qty khong nhan, loai", ccw.map((l) => `${l.row.group}|${l.row.qty}|${l.type}|${l.row.row_no}`).join(";"),
+      "1. Hop|2|server_chassis|3;1. Hop|2|nic|4;2. Cisco Meeting Server Subscription|1|license|6");
     assertEq("classify: StoreOnce System Supp -> support", classifyComponentType("HPE StoreOnce 3720 24TB System Supp"), "support");
     assertEq("cable tu BOM: HT1 FC = 6 soi quang", links.filter((l) => l.desc.startsWith("HT1") && l.desc.includes("FC")).map((l) => [l.media, l.qty]), [["fiber", 6]]);
     assertEq("cable tu BOM: NIC BASE-T -> dong 12", links.filter((l) => l.media === "copper" && l.desc.includes("RJ45")).map((l) => l.qty), [12]);

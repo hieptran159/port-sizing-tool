@@ -7,6 +7,7 @@ entry (co nguon xac minh) vao card_catalog.yaml roi chay lai.
 Hieu 2 dang file (logic giong parseTabularRows2D trong web/app.js - sua 1 ben thi sua ca ben kia):
   - BOM phan cap nhom/linh kien (Cisco/HPE CTO): header nam sau vai dong metadata; dong khong co
     "Start Date" la nhom (qty = so he thong), qty linh kien duoc nhan voi qty nhom.
+  - Cisco CCW (co cot "Line Number"): 1.0 = may, 1.1... = linh kien, qty DA la tong; dong khong co so = tieu de.
   - CSV phang: dong dau la header, co cot description hoac part_number, nen co qty.
 
 Day la module logic - dung qua CLI thong nhat: `python app.py scan-bom --bom ...`
@@ -45,21 +46,21 @@ def resolve_ports(catalog: list[CardCatalogEntry], text: str) -> CardCatalogEntr
 
 # Thu tu quan trong: mau CU THE truoc mau CHUNG (giong TYPE_KEYWORD_RULES trong web/app.js).
 TYPE_KEYWORD_RULES: list[tuple[str, list[str]]] = [
-    ("license", [r"\bltu\b", r"\blicense\b"]),
-    ("support", [r"tech care", r"\bsupport\b", r"\bsupp\b"]),
+    ("license", [r"\bltu\b", r"\blicense\b", r"\blic\b", r"\bsubscription\b", r"\s[al]-[a-z0-9-]+$"]),
+    ("support", [r"tech care", r"\bsupport\b", r"\bsupp\b", r"\bsntc\b", r"\s(svs|con)-"]),
     ("service", [r"\bsvc\b", r"\bstartup\b", r"learning credits"]),
     ("battery", [r"\bbattery\b"]),
     ("fan", [r"fan kit"]),
     ("heatsink", [r"heat sink"]),
     ("rail", [r"rail (\d+ )?kit"]),
-    ("chassis_component", [r"backplane", r"drive cage", r"riser kit", r"dimm blank"]),
+    ("chassis_component", [r"backplane", r"drive cage", r"riser kit", r"\briser ?\d", r"\binterposer\b", r"\btpm\b", r"dimm blank"]),
     ("cable", [r"\bcable\b"]),
     ("power_cord", [r"power cord"]),
-    ("memory", [r"memory kit"]),
+    ("memory", [r"memory kit", r"\brdimm\b"]),
     ("hba", [r"\bhba\b"]),
-    ("nic", [r"ethernet.*adapter", r"sfp.*adapter"]),
-    ("transceiver", [r"transceiver"]),
-    ("cpu", [r"\bprocessor\b", r"\bxeon\b"]),
+    ("nic", [r"ethernet.*adapter", r"sfp.*adapter", r"\b(nic|vic)\b"]),
+    ("transceiver", [r"transceiver", r"sfp module"]),
+    ("cpu", [r"\bprocessor\b", r"\bxeon\b", r"ghz/\d+w"]),
     ("storage_drive", [r"\bssd\b", r"\bhdd\b"]),
     ("gpu", [r"\bgpu\b", r"\baccelerator\b"]),
     ("psu", [r"power supply"]),
@@ -67,7 +68,7 @@ TYPE_KEYWORD_RULES: list[tuple[str, list[str]]] = [
     ("switch", [r"fibre channel switch", r"\bswitch\b"]),
     ("backup_device", [r"storeonce"]),
     ("storage_array", [r"\bstorage\b"]),
-    ("server_chassis", [r"configure-to-order server", r"\bserver\b"]),
+    ("server_chassis", [r"configure-to-order server", r"\bserver\b", r"\bappliance\b"]),
     ("config", [r"fio.*kit", r"configuration tracking", r"enablement kit", r"localization"]),
 ]
 
@@ -104,7 +105,7 @@ def _qty(v: object) -> int:
 def _find_header(rows: list[list]) -> int | None:
     for i, row in enumerate(rows[:20]):
         cells = [_cell(c).lower() for c in row]
-        product = any(c in ("product #", "product#") or "part number" in c or "part no" in c for c in cells)
+        product = any(c in ("product #", "product#") or "part number" in c or "part no" in c or c == "item name" for c in cells)
         if product and any(c in ("qty", "quantity") for c in cells):
             return i
     return None
@@ -116,6 +117,24 @@ def _col(header: list[str], candidates: list[str]) -> int | None:
             if cand in c:
                 return i
     return None
+
+
+def _parse_ccw(rows: list[list], head: int, line_col: int, product: int | None, desc: int | None, qty_col: int | None) -> list[dict]:
+    """BOM Cisco CCW: nhom theo phan nguyen cua Line Number ("2.0", "2.0.1", "2.10" -> muc 2)."""
+    out: list[dict] = []
+    title, item, group = None, "", None
+    for n, row in enumerate(rows[head + 1:], start=head + 2):
+        at = lambda c: _cell(row[c]) if c is not None and c < len(row) else ""  # noqa: E731
+        if not at(line_col):  # tieu de xen giua (o cot bat ky), bo qua dong trong / SubTotal
+            text = next((_cell(c) for c in row if _cell(c)), "")
+            title = text if text and "total" not in text.lower() else None
+            continue
+        major = at(line_col).split(".")[0]
+        if major != item:
+            item, group, title = major, f"{major}. {title or at(desc) or at(product)}", None
+        qty = _qty(at(qty_col)) or 1
+        out.append({"part_number": at(product), "description": at(desc), "qty": qty, "unit_qty": qty, "group_qty": 1, "group": group, "row_no": n})
+    return out
 
 
 def parse_rows(rows: list[list]) -> list[dict]:
@@ -135,8 +154,11 @@ def parse_rows(rows: list[list]) -> list[dict]:
         return out
 
     header = [_cell(c).lower() for c in rows[head]]
-    product, desc = _col(header, ["product #", "product#", "part number", "part no"]), _col(header, ["product description", "description"])
+    product, desc = _col(header, ["product #", "product#", "part number", "part no", "item name"]), _col(header, ["product description", "description"])
     qty_col, start = _col(header, ["qty", "quantity"]), _col(header, ["start date"])
+    line_col = _col(header, ["line number"])
+    if line_col is not None:
+        return _parse_ccw(rows, head, line_col, product, desc, qty_col)
     group, group_qty = None, 1
     for n, row in enumerate(rows[head + 1:], start=head + 2):
         if not any(_cell(c) for c in row):
