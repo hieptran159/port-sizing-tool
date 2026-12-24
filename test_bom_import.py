@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bom_import import CardCatalogEntry, classify_component_type, load_catalog, parse_rows, resolve_ports, scan_bom, scan_rows
+from bom_import import CardCatalogEntry, classify_component_type, load_catalog, parse_rows, ports_from_text, resolve_ports, scan_bom, scan_rows
 
 
 class TestResolvePorts(unittest.TestCase):
@@ -57,7 +57,7 @@ class TestScanBom(unittest.TestCase):
             with bom_path.open("w", newline="", encoding="utf-8") as f:
                 writer = csv.DictWriter(f, fieldnames=["description", "qty"])
                 writer.writeheader()
-                writer.writerow({"description": "Broadcom 57414 Dual Port NIC", "qty": "8"})
+                writer.writerow({"description": "Broadcom 57414 NIC", "qty": "8"})
             lines = scan_bom([], bom_path)
         self.assertTrue(all(line.resolved is None for line in lines))
 
@@ -104,6 +104,12 @@ class TestHierarchicalBom(unittest.TestCase):
             self.skipTest("khong co file CCW")
         lines = scan_bom(load_catalog(here / "card_catalog.yaml"), path)
         self.assertEqual((sum(x.total_ports or 0 for x in lines), [x.row["row_no"] for x in lines if x.type == "unknown"]), (52, []))
+
+    def test_ports_from_vendor_text(self) -> None:
+        for kind, desc, n in [("nic", "Broadcom BCM57504 Ethernet 10/25Gb 4-port SFP28 OCP3 Adapter for HPE", 4), ("nic", "Broadcom 57414 Dual Port 10/25GbE SFP28, OCP NIC 3.0", 2),
+                              ("hba", "HPE SN1610E 32Gb 1-port Fibre Channel Host Bus Adapter", 1), ("hba", "HPE 12Gb SAS 2-port HBA", None), ("cpu", "Dual Port", None)]:
+            got = ports_from_text(kind, desc)
+            self.assertEqual(got.ports if got else None, n, desc)
 
     def test_empty(self) -> None:
         self.assertEqual(parse_rows([]), [])

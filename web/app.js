@@ -366,8 +366,8 @@ const TYPE_KEYWORD_RULES = [
   { type: "cable", patterns: [/\bcable\b/i] },
   { type: "power_cord", patterns: [/power cord/i] },
   { type: "memory", patterns: [/memory kit/i, /\brdimm\b/i] },
-  { type: "hba", patterns: [/\bhba\b/i] },
-  { type: "nic", patterns: [/ethernet.*adapter/i, /sfp.*adapter/i, /\b(nic|vic)\b/i] },
+  { type: "hba", patterns: [/\bhba\b/i, /host bus adapter/i] },
+  { type: "nic", patterns: [/ethernet.*adapter/i, /sfp.*adapter/i, /\b(nic|vic)\b/i, /\d+gbe.*\b(adapter|lom|ocp)\b/i] },
   { type: "transceiver", patterns: [/transceiver/i, /sfp module/i] },
   { type: "cpu", patterns: [/\bprocessor\b/i, /\bxeon\b/i, /ghz\/\d+w/i] },
   { type: "storage_drive", patterns: [/\bssd\b/i, /\bhdd\b/i] },
@@ -400,11 +400,27 @@ function classifyComponentType(text) {
   return "unknown";
 }
 
+/** So port ghi trong mo ta cua hang: "4-port", "2p", "Dual Port", "4x10/25G". */
+function describedPorts(desc) {
+  const m = desc.match(/\b([1-8])[-\u2010-\u2015 ]?p(?:orts?)?\b/i) || desc.match(/\b([1-8])x ?\d+(?:\/\d+)*g/i);
+  if (m) return Number(m[1]);
+  const w = desc.match(/\b(single|dual|quad)[- ]?port\b/i);
+  return w ? { single: 1, dual: 2, quad: 4 }[w[1].toLowerCase()] : null;
+}
+
+/** Card chua co trong danh muc nhung mo ta ghi ro so port -> doc tu mo ta. HBA phai la Fibre Channel. Giong card_from_text trong dc-sim. */
+function portsFromText(type, desc) {
+  if (!["nic", "hba"].includes(type) || (type === "hba") !== /fibre channel|\bFC\d*\b/i.test(desc)) return null;
+  const ports = describedPorts(desc);
+  return ports ? { match: desc.slice(0, 48), ports, type, source: "mô tả trong BOM" } : null;
+}
+
 function scanBomRows(catalog, rows) {
   return rows.map((row) => {
     const text = `${row.description || ""} ${row.part_number || ""}`.trim();
-    const resolved = resolveCardPorts(catalog, text);
-    return { row, resolved, type: resolved ? resolved.type : classifyComponentType(text) };
+    const desc = row.description || "", hit = resolveCardPorts(catalog, text);
+    const type = hit ? hit.type : classifyComponentType(text), n = describedPorts(desc); // cung ma nhung co ban 1 port / 2 port
+    return { row, resolved: hit ? { ...hit, ports: n ?? hit.ports } : portsFromText(type, desc), type };
   });
 }
 
@@ -1564,6 +1580,9 @@ function runSelfTest() {
     assertEq("classify: GPU Power Cable Kit -> cable (khong phai gpu)", classifyComponentType("HPE ProLiant DL380/DL560 Gen11 2U GPU Power Cable Kit"), "cable");
     assertEq("classify: Accelerator -> gpu", classifyComponentType("NVIDIA L40S 48GB PCIe Accelerator"), "gpu");
     assertEq("classify: SFP Adapter LTU -> license (khong phai nic)", classifyComponentType("HPE StoreOnce Gen5 10/25Gb SFP Adapter LTU"), "license");
+    assertEq("mo ta: BCM57504 4-port", portsFromText("nic", "Broadcom BCM57504 Ethernet 10/25Gb 4-port SFP28 OCP3 Adapter for HPE").ports, 4);
+    assertEq("mo ta: Dell Dual Port FC32 HBA", portsFromText("hba", "Emulex LPe35002 Dual Port FC32 Fibre Channel HBA").ports, 2);
+    assertEq("mo ta: HBA SAS -> bo qua", portsFromText("hba", "HPE 12Gb SAS 2-port HBA"), null);
     assertEq("classify: SFP Adapter (khong co LTU) -> nic", classifyComponentType("HPE StoreOnce Gen5 10/25Gb 2-port SFP Adapter"), "nic");
     assertEq("classify: Fibre Channel Switch -> switch", classifyComponentType("HPE SN6700B 64Gb 56/24 24-port 32Gb Short Wave SFP28 Integrated Fibre Channel Switch"), "switch");
     assertEq("classify: Fibre Channel Storage (khong Controller) -> storage_array", classifyComponentType("HPE MSA 2070 32Gb Fibre Channel SFF Storage"), "storage_array");

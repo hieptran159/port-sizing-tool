@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import csv
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import yaml
@@ -57,8 +57,8 @@ TYPE_KEYWORD_RULES: list[tuple[str, list[str]]] = [
     ("cable", [r"\bcable\b"]),
     ("power_cord", [r"power cord"]),
     ("memory", [r"memory kit", r"\brdimm\b"]),
-    ("hba", [r"\bhba\b"]),
-    ("nic", [r"ethernet.*adapter", r"sfp.*adapter", r"\b(nic|vic)\b"]),
+    ("hba", [r"\bhba\b", r"host bus adapter"]),
+    ("nic", [r"ethernet.*adapter", r"sfp.*adapter", r"\b(nic|vic)\b", r"\d+gbe.*\b(adapter|lom|ocp)\b"]),
     ("transceiver", [r"transceiver", r"sfp module"]),
     ("cpu", [r"\bprocessor\b", r"\bxeon\b", r"ghz/\d+w"]),
     ("storage_drive", [r"\bssd\b", r"\bhdd\b"]),
@@ -184,12 +184,33 @@ def read_rows(path: Path) -> list[list]:
         return list(csv.reader(f))
 
 
+def ports_from_text(kind: str, desc: str) -> CardCatalogEntry | None:
+    """Card chua co trong catalog nhung mo ta cua hang ghi ro so port ("4-port", "Dual Port") -> doc tu mo ta.
+    HBA phai la Fibre Channel (HBA SAS khong tinh). Giong card_from_text trong dc-sim/crates/dc-core/src/bom.rs."""
+    if kind not in ("nic", "hba") or (kind == "hba") != bool(re.search(r"fibre channel|\bFC\d*\b", desc, re.I)):
+        return None
+    n = described_ports(desc)
+    return CardCatalogEntry(match=desc[:48], ports=n, type=kind, source="mo ta trong BOM") if n else None
+
+
+def described_ports(desc: str) -> int | None:
+    m = re.search(r"\b([1-8])[-\u2010-\u2015 ]?p(?:orts?)?\b", desc, re.I) or re.search(r"\b([1-8])x ?\d+(?:/\d+)*g", desc, re.I)
+    if m:
+        return int(m[1])
+    m = re.search(r"\b(single|dual|quad)[- ]?port\b", desc, re.I)
+    return {"single": 1, "dual": 2, "quad": 4}[m[1].lower()] if m else None
+
+
 def scan_rows(catalog: list[CardCatalogEntry], rows: list[list]) -> list[BomLine]:
     lines: list[BomLine] = []
     for row in parse_rows(rows):
         text = f"{row.get('description') or ''} {row.get('part_number') or ''}".strip()
         hit = resolve_ports(catalog, text)
-        lines.append(BomLine(row=row, resolved=hit, type=hit.type if hit else classify_component_type(text)))
+        desc = row.get("description") or ""
+        kind = hit.type if hit else classify_component_type(text)
+        if hit and (n := described_ports(desc)):  # cung ma nhung co ban 1 port / 2 port
+            hit = replace(hit, ports=n)
+        lines.append(BomLine(row=row, resolved=hit or ports_from_text(kind, desc), type=kind))
     return lines
 
 
