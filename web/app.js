@@ -405,8 +405,8 @@ const TYPE_KEYWORD_RULES = [
   { type: "firewall", patterns: [/\bfirewall\b/i, /\bfortigate\b/i] },
   { type: "switch", patterns: [/fibre channel switch/i, /\bswitch\b/i, /\bpowerswitch\b/i] },
   { type: "backup_device", patterns: [/storeonce/i, /\bpowerprotect (data domain )?dd ?\d{4}\b/i] },
-  { type: "storage_array", patterns: [/\bstorage\b/i, /\bpowervault me\d/i, /\bpowerstore \d+t\b/i] },
-  { type: "server_chassis", patterns: [/configure-to-order server/i, /\bserver\b/i, /^(dell )?(emc )?poweredge [a-z]\w+ \d{3}-/i, /\bappliance\b/i] },
+  { type: "storage_array", patterns: [/\bstorage\b/i, /\bpowervault me\d/i, /\bpowerstore \d+t\b/i, /^(hitachi (vantara )?)?vsp (one block|[eg]\d)/i] },
+  { type: "server_chassis", patterns: [/configure-to-order server/i, /\bserver\b/i, /^(dell )?(emc )?poweredge [a-z]\w+ \d{3}-/i, /\bappliance\b/i, /^(xfusion )?fusionserver \d{4}h? v\d/i, /^(fujitsu )?(server )?primergy [rt]x\d{4} m\d/i] },
   { type: "config", patterns: [/fio.*kit/i, /configuration tracking/i, /enablement kit/i, /localization/i] },
 ];
 

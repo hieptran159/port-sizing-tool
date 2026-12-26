@@ -70,8 +70,8 @@ TYPE_KEYWORD_RULES: list[tuple[str, list[str]]] = [
     ("firewall", [r"\bfirewall\b", r"\bfortigate\b"]),
     ("switch", [r"fibre channel switch", r"\bswitch\b", r"\bpowerswitch\b"]),
     ("backup_device", [r"storeonce", r"\bpowerprotect (data domain )?dd ?\d{4}\b"]),
-    ("storage_array", [r"\bstorage\b", r"\bpowervault me\d", r"\bpowerstore \d+t\b"]),
-    ("server_chassis", [r"configure-to-order server", r"\bserver\b", r"^(dell )?(emc )?poweredge [a-z]\w+ \d{3}-", r"\bappliance\b"]),
+    ("storage_array", [r"\bstorage\b", r"\bpowervault me\d", r"\bpowerstore \d+t\b", r"^(hitachi (vantara )?)?vsp (one block|[eg]\d)"]),
+    ("server_chassis", [r"configure-to-order server", r"\bserver\b", r"^(dell )?(emc )?poweredge [a-z]\w+ \d{3}-", r"\bappliance\b", r"^(xfusion )?fusionserver \d{4}h? v\d", r"^(fujitsu )?(server )?primergy [rt]x\d{4} m\d"]),
     ("config", [r"fio.*kit", r"configuration tracking", r"enablement kit", r"localization"]),
 ]
 
