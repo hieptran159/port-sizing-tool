@@ -384,7 +384,7 @@ function parseTabularRows2D(rows2D) {
 const TYPE_KEYWORD_RULES = [
   { type: "config", patterns: [/^no\b/i, /processor selected/i, /\bshipping\b/i, /installation declined/i] },
   { type: "license", patterns: [/\bltu\b/i, /windows server/i, /\bopenmanage\b/i, /\blicense\b/i, /\blic\b/i, /\bsubscription\b/i, /\s[al]-[a-z0-9-]+$/i] },
-  { type: "support", patterns: [/tech care/i, /\bprosupport\b/i, /\bwarranty\b/i, /\bsupport\b/i, /\bsupp\b/i, /\bsntc\b/i, /\s(svs|con)-/i] },
+  { type: "support", patterns: [/tech care/i, /\bprosupport\b/i, /\b(limited|hardware) warranty\b/i, /\bsupport\b/i, /\bsupp\b/i, /\bsntc\b/i, /\s(svs|con)-/i] },
   { type: "service", patterns: [/\bsvc\b/i, /\bstartup\b/i, /learning credits/i] },
   { type: "battery", patterns: [/\bbattery\b/i] },
   { type: "fan", patterns: [/fan kit/i, /(performance|standard|silver|gold|gen ?\d) fan\b/i] },

@@ -49,7 +49,7 @@ def resolve_ports(catalog: list[CardCatalogEntry], text: str) -> CardCatalogEntr
 TYPE_KEYWORD_RULES: list[tuple[str, list[str]]] = [
     ("config", [r"^no\b", r"processor selected", r"\bshipping\b", r"installation declined"]),
     ("license", [r"\bltu\b", r"windows server", r"\bopenmanage\b", r"\blicense\b", r"\blic\b", r"\bsubscription\b", r"\s[al]-[a-z0-9-]+$"]),
-    ("support", [r"tech care", r"\bprosupport\b", r"\bwarranty\b", r"\bsupport\b", r"\bsupp\b", r"\bsntc\b", r"\s(svs|con)-"]),
+    ("support", [r"tech care", r"\bprosupport\b", r"\b(limited|hardware) warranty\b", r"\bsupport\b", r"\bsupp\b", r"\bsntc\b", r"\s(svs|con)-"]),
     ("service", [r"\bsvc\b", r"\bstartup\b", r"learning credits"]),
     ("battery", [r"\bbattery\b"]),
     ("fan", [r"fan kit", r"(performance|standard|silver|gold|gen ?\d) fan\b"]),
