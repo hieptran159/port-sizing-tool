@@ -234,7 +234,7 @@ function parseCsvRaw2D(text) {
 function findHeaderRowIndex(rows2D) {
   for (let i = 0; i < Math.min(rows2D.length, 20); i++) {
     const cells = (rows2D[i] || []).map((c) => String(c ?? "").trim().toLowerCase());
-    const hasProduct = cells.some((c) => c === "product #" || c === "product#" || c.includes("part number") || c.includes("part no") || c === "item name");
+    const hasProduct = cells.some((c) => c === "product #" || c === "product#" || c.includes("part number") || c.includes("part no") || c === "item name" || c === "sku" || c === "sku #");
     const hasQty = cells.some((c) => c === "qty" || c === "quantity");
     if (hasProduct && hasQty) return i;
   }
@@ -272,6 +272,30 @@ function parseCcwRows(rows2D, headerIdx, lineCol, productCol, descCol, qtyCol) {
   return out;
 }
 
+const DELL_SKU = /(?:^|\[)\d{3}-[A-Z0-9]{4}\b/;
+/** Bao gia Dell (cot Description / SKU / Quantity, bang lap lai cho tung cau hinh; tieu de cau hinh nam TREN bang, khong co SKU).
+ * So luong linh kien thuong da la tong; dong than may (SKU 210-xxxx) = 1 trong khi tieu de ghi nhieu may -> so luong ghi cho 1 may.
+ * Giong parse_dell trong dc-sim/crates/dc-core/src/bom.rs. */
+function parseDellRows(rows2D, skuCol, descCol, qtyCol) {
+  const blocks = [];
+  let next = null;
+  rows2D.forEach((row0, i) => {
+    const row = row0 || [], at = (c) => (c !== -1 ? String(row[c] ?? "").trim() : ""), sku = at(skuCol);
+    if (!DELL_SKU.test(sku)) {
+      const text = Array.from(row, (c) => String(c ?? "").trim()).find(Boolean) ?? "";
+      if (!sku && /\bpower(edge|vault|store|switch|scale|protect|flex)\b|\[[A-Z]{2,}_/i.test(text)) next = { title: text, machines: parseInt(at(qtyCol), 10) || 0 };
+      return;
+    }
+    const qty = Number(at(qtyCol)) || 1, base = sku.includes("210-"), last = blocks.at(-1);
+    if (next || !last || (!last.machines && base && last.rows.some((r) => r.part_number.includes("210-")))) { blocks.push({ title: next?.title ?? at(descCol), machines: next?.machines ?? 0, rows: [] }); next = null; }
+    blocks.at(-1).rows.push({ part_number: sku, description: at(descCol), qty, unit_qty: qty, group_qty: 1, group: null, row_no: (row.__rowNum__ != null ? row.__rowNum__ : i) + 1 });
+  });
+  return blocks.flatMap((b, i) => {
+    const each = b.machines > 1 && Math.max(0, ...b.rows.filter((r) => r.part_number.includes("210-")).map((r) => r.qty)) === 1 ? b.machines : 1;
+    return b.rows.map((r) => ({ ...r, group: `${i + 1}. ${b.title}`, group_qty: each, qty: r.qty * each }));
+  });
+}
+
 /** Dien giai 1 bang 2D thanh danh sach dong "component" muc {part_number, description, qty, group}.
  *
  * Neu tim thay header voi cot "Start Date" (kieu BOM export Cisco/HPE CTO - xem BOM1.xlsx): moi
@@ -305,7 +329,10 @@ function parseTabularRows2D(rows2D) {
   }
 
   const header = rows2D[headerIdx];
-  const productCol = colIndexByHeader(header, ["product #", "product#", "part number", "part no", "item name"]);
+  const skuCol = colIndexByHeader(header, ["sku"]), ownCol = colIndexByHeader(header, ["product #", "product#", "part number", "part no", "item name"]);
+  if (ownCol === -1 && skuCol !== -1 && rows2D.slice(headerIdx + 1).some((r) => DELL_SKU.test(String((r || [])[skuCol] ?? "").trim())))
+    return parseDellRows(rows2D, skuCol, colIndexByHeader(header, ["product description", "description"]), colIndexByHeader(header, ["qty", "quantity"]));
+  const productCol = ownCol !== -1 ? ownCol : skuCol;
   const descCol = colIndexByHeader(header, ["product description", "description"]);
   const qtyCol = colIndexByHeader(header, ["qty", "quantity"]);
   const startDateCol = colIndexByHeader(header, ["start date"]);
@@ -355,30 +382,31 @@ function parseTabularRows2D(rows2D) {
 // ---------------------------------------------------------------------------
 
 const TYPE_KEYWORD_RULES = [
-  { type: "license", patterns: [/\bltu\b/i, /\blicense\b/i, /\blic\b/i, /\bsubscription\b/i, /\s[al]-[a-z0-9-]+$/i] },
-  { type: "support", patterns: [/tech care/i, /\bsupport\b/i, /\bsupp\b/i, /\bsntc\b/i, /\s(svs|con)-/i] },
+  { type: "config", patterns: [/^no\b/i, /processor selected/i, /\bshipping\b/i, /installation declined/i] },
+  { type: "license", patterns: [/\bltu\b/i, /windows server/i, /\bopenmanage\b/i, /\blicense\b/i, /\blic\b/i, /\bsubscription\b/i, /\s[al]-[a-z0-9-]+$/i] },
+  { type: "support", patterns: [/tech care/i, /\bprosupport\b/i, /\bwarranty\b/i, /\bsupport\b/i, /\bsupp\b/i, /\bsntc\b/i, /\s(svs|con)-/i] },
   { type: "service", patterns: [/\bsvc\b/i, /\bstartup\b/i, /learning credits/i] },
   { type: "battery", patterns: [/\bbattery\b/i] },
-  { type: "fan", patterns: [/fan kit/i] },
-  { type: "heatsink", patterns: [/heat sink/i] },
-  { type: "rail", patterns: [/rail (\d+ )?kit/i] },
-  { type: "chassis_component", patterns: [/backplane/i, /drive cage/i, /riser kit/i, /\briser ?\d/i, /\binterposer\b/i, /\btpm\b/i, /dimm blank/i, /expansion module/i] },
+  { type: "fan", patterns: [/fan kit/i, /(performance|standard|silver|gold|gen ?\d) fan\b/i] },
+  { type: "heatsink", patterns: [/heat ?sink/i] },
+  { type: "rail", patterns: [/rail (\d+ )?kit/i, /\bsliding rails?\b/i] },
+  { type: "chassis_component", patterns: [/backplane/i, /\bchassis\b.*\b(up to|drives?)\b/i, /\briser config\b/i, /drive cage/i, /riser kit/i, /\briser ?\d/i, /\binterposer\b/i, /\btpm\b/i, /dimm blank/i, /expansion module/i] },
   { type: "cable", patterns: [/\bcable\b/i] },
   { type: "power_cord", patterns: [/power cord/i] },
   { type: "memory", patterns: [/memory kit/i, /\brdimm\b/i] },
   { type: "hba", patterns: [/\bhba\b/i, /host bus adapter/i] },
-  { type: "nic", patterns: [/ethernet.*adapter/i, /sfp.*adapter/i, /\b(nic|vic)\b/i, /\d+gbe.*\b(adapter|lom|ocp)\b/i] },
+  { type: "nic", patterns: [/ethernet.*adapter/i, /sfp.*adapter/i, /\b(nic|vic)\b/i, /\d+gbe.*\b(adapter|lom|ocp)\b/i, /\d+gb on-board lom\b/i] },
   { type: "transceiver", patterns: [/transceiver/i, /sfp module/i] },
   { type: "cpu", patterns: [/\bprocessor\b/i, /\bxeon\b/i, /ghz\/\d+w/i] },
-  { type: "storage_drive", patterns: [/\bssd\b/i, /\bhdd\b/i] },
+  { type: "storage_drive", patterns: [/\bssd\b/i, /\bhdd\b/i, /\bhard drive\b/i, /\bnvme\b.*\b(mixed use|read intensive|write intensive)\b/i] },
   { type: "gpu", patterns: [/\bgpu\b/i, /\baccelerator\b/i] },
   { type: "psu", patterns: [/power supply/i] },
-  { type: "storage_controller", patterns: [/storage controller/i, /raid controller/i] },
+  { type: "storage_controller", patterns: [/storage controller/i, /raid controller/i, /\bperc\b/i, /\bboss-/i] },
   { type: "firewall", patterns: [/\bfirewall\b/i, /\bfortigate\b/i] },
-  { type: "switch", patterns: [/fibre channel switch/i, /\bswitch\b/i] },
+  { type: "switch", patterns: [/fibre channel switch/i, /\bswitch\b/i, /\bpowerswitch\b/i] },
   { type: "backup_device", patterns: [/storeonce/i] },
-  { type: "storage_array", patterns: [/\bstorage\b/i] },
-  { type: "server_chassis", patterns: [/configure-to-order server/i, /\bserver\b/i, /\bappliance\b/i] },
+  { type: "storage_array", patterns: [/\bstorage\b/i, /\bpowervault me\d/i, /\bpowerstore \d+t\b/i] },
+  { type: "server_chassis", patterns: [/configure-to-order server/i, /\bserver\b/i, /^(dell )?(emc )?poweredge [a-z]\w+ \d{3}-/i, /\bappliance\b/i] },
   { type: "config", patterns: [/fio.*kit/i, /configuration tracking/i, /enablement kit/i, /localization/i] },
 ];
 
@@ -1115,7 +1143,7 @@ function linksFromBomLines(lines) {
       if (l.type === "hba") {
         add(group, "fc", "FC (HBA) → SAN switch", "fiber", total, "Mỗi port HBA = 1 sợi quang FC nối lên SAN switch (chia đều 2 fabric A/B).", item);
       } else {
-        const copper = /base-?t|rj-?45/i.test(text);
+        const copper = /base-?t|rj-?45|\b1gb(?:e|\b).*\blom\b/i.test(text);
         add(group, "lan", `LAN (NIC ${copper ? "RJ45" : "SFP"}) → switch LAN`, copper ? "copper" : "fiber", total,
           copper ? "Mỗi port NIC = 1 sợi tới switch LAN. Mô tả card có BASE-T/RJ45 → dây đồng."
                  : "Mỗi port NIC = 1 sợi tới switch LAN. Mô tả card không có BASE-T/RJ45 (loại SFP/SFP28/QSFP) → tính dây quang.", item);
@@ -1613,6 +1641,12 @@ function runSelfTest() {
   } catch (e) {
     out.push(`FAIL cable/rack: ${e.message}`);
   }
+
+  try {
+    const t = (k) => scanBomRows([], parseTabularRows2D([["PowerEdge R750xs - [AMER_1]", "", "", 3, ""], ["Description", "SKU", "Unit Price", "Quantity", "Subtotal"], ["PowerEdge R750xs Server", "210-BGLV", "-", k, "-"],
+      ["Windows Server 2025 Standard,16CORE", "634-CVGB", "-", k, "-"], ["Intel E810-XXV Dual Port 10/25GbE SFP28, OCP NIC 3.0", "540-BCXW", "-", k, "-"]]));
+    for (const k of [3, 1]) assertEq(`BOM Dell: so luong ghi ${k === 3 ? "tong" : "cho 1 may"}`, t(k).map((x) => `${x.type}x${x.row.qty}`).join(), "server_chassisx3,licensex3,nicx3");
+  } catch (e) { out.push(`FAIL BOM Dell: ${e.message}`); }
 
   // Cap tu BOM: gom theo he thong, HBA->quang, NIC BASE-T->dong, NIC SFP->quang, server chassis->1 day mgmt/may
   try {

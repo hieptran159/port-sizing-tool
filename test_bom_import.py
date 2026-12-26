@@ -111,6 +111,21 @@ class TestHierarchicalBom(unittest.TestCase):
             got = ports_from_text(kind, desc)
             self.assertEqual(got.ports if got else None, n, desc)
 
+    def test_dell_quote(self) -> None:
+        """Bo cuc bao gia Dell; noi dung tu dat. Linh kien ghi tong (x3) hay ghi cho 1 may deu ra 3 may."""
+        for k in (3, 1):
+            rows = [["PowerEdge R750xs - [AMER_1]", "", "", 3, ""], ["Estimated delivery", "", "", "", ""], ["Description", "SKU", "Unit Price", "Quantity", "Subtotal"],
+                    ["2.5 Chassis with up to 8 Hard Drives", "321-BKKR", "-", k, "-"], ["PowerEdge R750xs Server", "210-BGLV", "-", k, "-"], ["Windows Server 2025 Standard,16CORE", "634-CVGB", "-", k, "-"],
+                    ["No Hard Drive", "400-ABHL", "-", k, "-"], ["Intel E810-XXV Dual Port 10/25GbE SFP28, OCP NIC 3.0", "540-BCXW", "-", k, "-"],
+                    ["Dell PowerVault ME5024", "", "", 1, ""], ["Description", "SKU", "Unit Price", "Quantity", "Subtotal"], ["Dell PowerVault ME5024 Storage Array", "210-BBOO", "-", 1, "-"]]
+            lines = scan_rows([], rows)
+            self.assertEqual([x.type for x in lines], ["chassis_component", "server_chassis", "license", "config", "nic", "storage_array"])
+            self.assertEqual((lines[1].row["qty"], lines[4].total_ports, lines[4].row["row_no"]), (3, 6, 8))
+            self.assertEqual([x.row["group"][:12] for x in lines][3:], ["1. PowerEdge", "1. PowerEdge", "2. Dell Powe"])
+
+    def test_sku_column_of_other_vendors(self) -> None:
+        self.assertEqual(parse_rows([["SKU", "Description", "Qty"], ["P52534-B21", "HPE ProLiant DL380 Gen11 Server", 2]])[0]["part_number"], "P52534-B21")
+
     def test_empty(self) -> None:
         self.assertEqual(parse_rows([]), [])
 
