@@ -404,7 +404,7 @@ const TYPE_KEYWORD_RULES = [
   { type: "storage_controller", patterns: [/storage controller/i, /raid controller/i, /\bperc\b/i, /\bboss-/i] },
   { type: "firewall", patterns: [/\bfirewall\b/i, /\bfortigate\b/i] },
   { type: "switch", patterns: [/fibre channel switch/i, /\bswitch\b/i, /\bpowerswitch\b/i] },
-  { type: "backup_device", patterns: [/storeonce/i] },
+  { type: "backup_device", patterns: [/storeonce/i, /\bpowerprotect (data domain )?dd ?\d{4}\b/i] },
   { type: "storage_array", patterns: [/\bstorage\b/i, /\bpowervault me\d/i, /\bpowerstore \d+t\b/i] },
   { type: "server_chassis", patterns: [/configure-to-order server/i, /\bserver\b/i, /^(dell )?(emc )?poweredge [a-z]\w+ \d{3}-/i, /\bappliance\b/i] },
   { type: "config", patterns: [/fio.*kit/i, /configuration tracking/i, /enablement kit/i, /localization/i] },

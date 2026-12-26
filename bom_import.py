@@ -69,7 +69,7 @@ TYPE_KEYWORD_RULES: list[tuple[str, list[str]]] = [
     ("storage_controller", [r"storage controller", r"raid controller", r"\bperc\b", r"\bboss-"]),
     ("firewall", [r"\bfirewall\b", r"\bfortigate\b"]),
     ("switch", [r"fibre channel switch", r"\bswitch\b", r"\bpowerswitch\b"]),
-    ("backup_device", [r"storeonce"]),
+    ("backup_device", [r"storeonce", r"\bpowerprotect (data domain )?dd ?\d{4}\b"]),
     ("storage_array", [r"\bstorage\b", r"\bpowervault me\d", r"\bpowerstore \d+t\b"]),
     ("server_chassis", [r"configure-to-order server", r"\bserver\b", r"^(dell )?(emc )?poweredge [a-z]\w+ \d{3}-", r"\bappliance\b"]),
     ("config", [r"fio.*kit", r"configuration tracking", r"enablement kit", r"localization"]),
