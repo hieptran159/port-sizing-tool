@@ -374,6 +374,7 @@ const TYPE_KEYWORD_RULES = [
   { type: "gpu", patterns: [/\bgpu\b/i, /\baccelerator\b/i] },
   { type: "psu", patterns: [/power supply/i] },
   { type: "storage_controller", patterns: [/storage controller/i, /raid controller/i] },
+  { type: "firewall", patterns: [/\bfirewall\b/i, /\bfortigate\b/i] },
   { type: "switch", patterns: [/fibre channel switch/i, /\bswitch\b/i] },
   { type: "backup_device", patterns: [/storeonce/i] },
   { type: "storage_array", patterns: [/\bstorage\b/i] },
@@ -388,7 +389,7 @@ const TYPE_LABELS = {
   rail: "Rail/khung gắn", battery: "Pin", transceiver: "Module quang",
   cable: "Cáp kết nối", chassis_component: "Linh kiện khung máy",
   switch: "Switch", storage_array: "Thiết bị lưu trữ",
-  backup_device: "Thiết bị backup", server_chassis: "Khung máy chủ",
+  backup_device: "Thiết bị backup", firewall: "Firewall", server_chassis: "Khung máy chủ",
   license: "License/LTU", support: "Hỗ trợ/bảo hành", service: "Dịch vụ (triển khai/đào tạo)",
   config: "Mã cấu hình", unknown: "Chưa xác định",
 };

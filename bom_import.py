@@ -65,6 +65,7 @@ TYPE_KEYWORD_RULES: list[tuple[str, list[str]]] = [
     ("gpu", [r"\bgpu\b", r"\baccelerator\b"]),
     ("psu", [r"power supply"]),
     ("storage_controller", [r"storage controller", r"raid controller"]),
+    ("firewall", [r"\bfirewall\b", r"\bfortigate\b"]),
     ("switch", [r"fibre channel switch", r"\bswitch\b"]),
     ("backup_device", [r"storeonce"]),
     ("storage_array", [r"\bstorage\b"]),
