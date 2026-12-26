@@ -396,7 +396,7 @@ const TYPE_KEYWORD_RULES = [
   { type: "memory", patterns: [/memory kit/i, /\brdimm\b/i] },
   { type: "hba", patterns: [/\bhba\b/i, /host bus adapter/i] },
   { type: "nic", patterns: [/ethernet.*adapter/i, /sfp.*adapter/i, /\b(nic|vic)\b/i, /\d+gbe.*\b(adapter|lom|ocp)\b/i, /\d+gb on-board lom\b/i] },
-  { type: "transceiver", patterns: [/transceiver/i, /sfp module/i] },
+  { type: "transceiver", patterns: [/transceiver/i, /sfp module/i, /\bq?sfp[\w+-]* (sr|lr|sw|lw|rj-?45)? ?optics?\b/i, /\bds-q?sfp|\bq?sfp-\d+g/i] },
   { type: "cpu", patterns: [/\bprocessor\b/i, /\bxeon\b/i, /ghz\/\d+w/i] },
   { type: "storage_drive", patterns: [/\bssd\b/i, /\bhdd\b/i, /\bhard drive\b/i, /\bnvme\b.*\b(mixed use|read intensive|write intensive)\b/i] },
   { type: "gpu", patterns: [/\bgpu\b/i, /\baccelerator\b/i] },

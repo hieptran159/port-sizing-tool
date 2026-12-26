@@ -61,7 +61,7 @@ TYPE_KEYWORD_RULES: list[tuple[str, list[str]]] = [
     ("memory", [r"memory kit", r"\brdimm\b"]),
     ("hba", [r"\bhba\b", r"host bus adapter"]),
     ("nic", [r"ethernet.*adapter", r"sfp.*adapter", r"\b(nic|vic)\b", r"\d+gbe.*\b(adapter|lom|ocp)\b", r"\d+gb on-board lom\b"]),
-    ("transceiver", [r"transceiver", r"sfp module"]),
+    ("transceiver", [r"transceiver", r"sfp module", r"\bq?sfp[\w+-]* (sr|lr|sw|lw|rj-?45)? ?optics?\b", r"\bds-q?sfp|\bq?sfp-\d+g"]),
     ("cpu", [r"\bprocessor\b", r"\bxeon\b", r"ghz/\d+w"]),
     ("storage_drive", [r"\bssd\b", r"\bhdd\b", r"\bhard drive\b", r"\bnvme\b.*\b(mixed use|read intensive|write intensive)\b"]),
     ("gpu", [r"\bgpu\b", r"\baccelerator\b"]),
