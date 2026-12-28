@@ -33,9 +33,10 @@ roles:
     kind: leaf
     ports:
       mgmt_hw: 1   # port mgmt phan cung: iLO/iDRAC/HDM... - xac nhan = 1 tren ca Dell/HPE/H3C (xem server_models)
-      mgmt_os: 1   # port/VLAN mgmt OS/hypervisor - LUU Y: khong hang nao co port vat ly rieng cho
-                   # cai nay, day la 1 NIC/VLAN duoc trich ra tu LOM hoac data card, khong phai
-                   # them 1 port hardware doc lap ngoai LOM/OCP.
+      mgmt_os: 2   # quan ly OS/hypervisor: 2 cong toi 2 switch quan ly (A/B) de du phong, giong DC-Sim.
+                   # Quan ly di chung cong LAN thi dat 0. LUU Y: khong hang nao co port vat ly rieng cho
+                   # cai nay, day la cong duoc trich ra tu LOM hoac data card, khong phai
+                   # them port hardware doc lap ngoai LOM/OCP.
       data: 2      # NIC data (LAN) mac dinh khi khong khai bao data_ports - OCP 2-port 10/25GbE la
                    # cau hinh pho bien nhat tren ca 3 hang tai thoi diem kiem tra (09/2026)
     protocol_variants:
