@@ -1,14 +1,6 @@
 {
   "closed": false,
   "message": "",
-  "updated": "2026-12-30T06:13:53.501Z",
-  "features": {
-    "build": "locked",
-    "report": "locked",
-    "visio": "locked",
-    "export": "locked",
-    "tab.sizing": "locked",
-    "tab.materials": "locked",
-    "tab.config": "locked"
-  }
+  "updated": "2026-12-30T06:14:49.486Z",
+  "features": {}
 }
