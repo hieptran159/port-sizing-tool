@@ -1,31 +1,14 @@
 {
   "closed": false,
   "message": "",
-  "updated": "2026-12-30T05:38:19.132Z",
+  "updated": "2026-12-30T06:13:53.501Z",
   "features": {
-    "open": "locked",
-    "save": "locked",
-    "sample": "locked",
-    "compare": "locked",
-    "library": "locked",
-    "excel": "locked",
-    "diagram": "locked",
     "build": "locked",
-    "discover": "locked",
-    "field": "locked",
     "report": "locked",
     "visio": "locked",
     "export": "locked",
-    "tab.unplaced": "locked",
     "tab.sizing": "locked",
-    "tab.cabling": "locked",
-    "tab.labels": "locked",
     "tab.materials": "locked",
-    "tab.load": "locked",
-    "tab.power": "locked",
-    "tab.net": "locked",
-    "tab.config": "locked",
-    "tab.sim": "locked",
-    "tab.issues": "locked"
+    "tab.config": "locked"
   }
 }
